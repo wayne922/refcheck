@@ -678,6 +678,38 @@ app.get("/api/candidates/:id", authMiddleware as any, async (req: AuthenticatedR
   }
 });
 
+// Update candidate details such as roleAppliedFor (Recruiter Dashboard)
+app.patch("/api/candidates/:id", authMiddleware as any, requireRole(["Admin", "Recruiter"]) as any, async (req: AuthenticatedRequest, res) => {
+  const { id } = req.params;
+  try {
+    const candidate = await airtableService.getCandidate(id);
+    if (!candidate) {
+      return res.status(404).json({ success: false, error: "Candidate not found" });
+    }
+    const updates: Record<string, any> = {};
+    if (typeof req.body?.roleAppliedFor === "string" && req.body.roleAppliedFor.trim()) {
+      updates.roleAppliedFor = req.body.roleAppliedFor.trim();
+    }
+    if (typeof req.body?.fullName === "string" && req.body.fullName.trim()) {
+      updates.fullName = req.body.fullName.trim();
+    }
+    if (typeof req.body?.email === "string" && req.body.email.trim()) {
+      updates.email = req.body.email.trim();
+    }
+    if (typeof req.body?.phone === "string") {
+      updates.phone = req.body.phone.trim();
+    }
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ success: false, error: "No valid fields provided to update." });
+    }
+    await airtableService.updateCandidateFields(id, updates);
+    const updatedCandidate = await airtableService.getCandidate(id);
+    return res.status(200).json({ success: true, candidate: updatedCandidate });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message || "Server Error" });
+  }
+});
+
 // Delete candidate check (Recruiter Dashboard)
 app.delete("/api/candidates/:id", authMiddleware as any, requireRole(["Admin", "Recruiter"]) as any, async (req: AuthenticatedRequest, res) => {
   const { id } = req.params;

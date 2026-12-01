@@ -22,7 +22,8 @@ import {
   Download,
   AlertCircle,
   ShieldCheck,
-  Star
+  Star,
+  Pencil
 } from "lucide-react";
 import { AuthState } from "../App.tsx";
 import logo from "../assets/logo.png";
@@ -191,6 +192,39 @@ export function Candidates({ auth }: CandidatesProps) {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
   const [copiedRefereeToken, setCopiedRefereeToken] = useState<string | null>(null);
+  const [isEditingRole, setIsEditingRole] = useState(false);
+  const [editRoleValue, setEditRoleValue] = useState("");
+  const [savingRole, setSavingRole] = useState(false);
+
+  const handleSaveRole = async () => {
+    if (!selectedCandidate || !editRoleValue.trim()) return;
+    setSavingRole(true);
+    try {
+      const res = await fetch(`/api/candidates/${selectedCandidate.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${auth.token}`
+        },
+        body: JSON.stringify({ roleAppliedFor: editRoleValue.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to update role");
+      }
+      const nextRole = editRoleValue.trim();
+      setSelectedCandidate(prev => prev ? { ...prev, roleAppliedFor: nextRole } : prev);
+      setCandidates(prev => prev.map(c => c.id === selectedCandidate.id ? { ...c, roleAppliedFor: nextRole } : c));
+      if (reportData?.candidate) {
+        setReportData((prev: any) => prev ? { ...prev, candidate: { ...prev.candidate, roleAppliedFor: nextRole } } : prev);
+      }
+      setIsEditingRole(false);
+    } catch (err: any) {
+      alert(err.message || "Failed to update role");
+    } finally {
+      setSavingRole(false);
+    }
+  };
 
   const getBaseUrl = () => {
     if (typeof window !== "undefined") {
@@ -370,6 +404,7 @@ export function Candidates({ auth }: CandidatesProps) {
       }
       setSelectedCandidate(data.candidate);
       setRefereesList(data.referees || []);
+      setIsEditingRole(false);
       setIsDetailOpen(true);
     } catch (err: any) {
       setError(err.message || "Could not retrieve candidate details.");
@@ -1049,7 +1084,55 @@ export function Candidates({ auth }: CandidatesProps) {
               <div className="p-6 border-b border-border flex items-center justify-between">
                 <div>
                   <h3 className="text-xl font-bold font-display text-foreground">{selectedCandidate.fullName}</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">{selectedCandidate.roleAppliedFor} • {selectedCandidate.assignedPackage}</p>
+                  {isEditingRole ? (
+                    <div className="flex items-center gap-1.5 mt-1">
+                      <input
+                        type="text"
+                        value={editRoleValue}
+                        onChange={(e) => setEditRoleValue(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") handleSaveRole();
+                          if (e.key === "Escape") setIsEditingRole(false);
+                        }}
+                        className="text-xs px-2 py-1 rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary w-48"
+                        autoFocus
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveRole}
+                        disabled={savingRole || !editRoleValue.trim()}
+                        className="p-1 rounded bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                        title="Save role"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsEditingRole(false)}
+                        className="p-1 rounded hover:bg-secondary text-muted-foreground cursor-pointer"
+                        title="Cancel"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <p className="text-xs text-muted-foreground">{selectedCandidate.roleAppliedFor} • {selectedCandidate.assignedPackage}</p>
+                      {!isViewer && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditRoleValue(selectedCandidate.roleAppliedFor || "");
+                            setIsEditingRole(true);
+                          }}
+                          className="p-1 rounded hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                          title="Edit Role / Qualification Status"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-3">
                   <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
